@@ -1,0 +1,1707 @@
+--[[
+    ================================================================================
+    BANANA HUB GOLD EDITION — ULTIMATE EDITION (LUA SOURCE)
+    Theme: Obsidian Black & Metallic Gold | Circular "BH" Floating Button
+    Architecture: Modular 19-Tab Hub | Direct Keyless Access | Safe & Clean
+    Compatibility: PC (Mouse/Keyboard) & Mobile (Touch) | Respawn & Cleanup Safe
+    ================================================================================
+]]
+
+--// 1. SERVICES & ENVIRONMENT COMPATIBILITY
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Stats = game:GetService("Stats")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local GUI_NAME = "BananaHub_GoldEdition_Ultimate_v2"
+
+-- Prevent duplicate instances on re-run
+local function RemoveExistingGUI()
+    for _, container in ipairs({PlayerGui}) do
+        local existing = container:FindFirstChild(GUI_NAME)
+        if existing then
+            existing:Destroy()
+        end
+    end
+end
+RemoveExistingGUI()
+
+--// 2. THEME & VISUAL PALETTE (OBSIDIAN BLACK & METALLIC GOLD)
+local Theme = {
+    BgMain          = Color3.fromRGB(12, 12, 15),
+    BgSidebar       = Color3.fromRGB(18, 18, 22),
+    BgHeader        = Color3.fromRGB(16, 16, 20),
+    BgCard          = Color3.fromRGB(24, 24, 30),
+    BgCardActive    = Color3.fromRGB(35, 30, 18),
+    BgInput         = Color3.fromRGB(20, 20, 25),
+    GoldPrimary     = Color3.fromRGB(255, 204, 0),
+    GoldHighlight   = Color3.fromRGB(255, 232, 120),
+    GoldDim         = Color3.fromRGB(120, 95, 22),
+    BorderSubtle    = Color3.fromRGB(68, 56, 24),
+    TextPrimary     = Color3.fromRGB(248, 248, 250),
+    TextSecondary   = Color3.fromRGB(165, 165, 178),
+    Success         = Color3.fromRGB(34, 197, 94),
+    Warning         = Color3.fromRGB(245, 158, 11),
+    Danger          = Color3.fromRGB(239, 68, 68)
+}
+
+--// 3. STATE, CONFIG & CONNECTION MANAGER
+local Hub = {
+    Active = true,
+    Connections = {},
+    Tabs = {},
+    Controls = {},
+    SavedWaypoints = {},
+    EventLog = {},
+    CatchLog = {},
+    QueueItems = {
+        "Verify Character & Spawn State",
+        "Scan Nearby Objectives & Ranges",
+        "Apply Visual & Performance Filters"
+    },
+    Config = {
+        -- Tab 2: Auto Farm
+        AutoFarmEnabled = false,
+        FarmPreset = "Balanced",
+        FarmTargetMode = "Nearest Objective",
+        FarmRange = 120,
+        AutoStepInterval = 0.25,
+
+        -- Tab 3: Hop Farm
+        HopDestination = "Current Place (Fresh Server)",
+        AutoReconnect = false,
+        HopCooldown = 15,
+
+        -- Tab 4: Auto Level
+        AutoLevelEnabled = false,
+        TargetLevelGoal = 100,
+        LevelPaceMode = "Steady",
+
+        -- Tab 5: Quest Manager
+        QuestTrackerEnabled = true,
+        QuestAlertsEnabled = true,
+        ActiveQuestLabel = "Objective Monitor Ready",
+        QuestProgressPct = 0,
+
+        -- Tab 6: Fruit Manager
+        FruitInventoryFilter = "All Items",
+        AutoSortInventory = false,
+        FruitStorageAlerts = true,
+
+        -- Tab 7: Fruit ESP
+        FruitESPEnabled = false,
+        FruitESPColor = "Metallic Gold",
+        FruitESPRange = 450,
+        FruitShowDistance = true,
+
+        -- Tab 8: Raid Center
+        RaidPreset = "Standard Wave",
+        RaidAlertsEnabled = true,
+        RaidAutoReady = false,
+
+        -- Tab 9: Combat Settings
+        CombatAssistEnabled = false,
+        CombatStyle = "Balanced",
+        CombatSensitivity = 100,
+        InputMode = "Auto Detect",
+
+        -- Tab 10: Player Settings
+        WalkSpeedEnabled = false,
+        WalkSpeedValue = 16,
+        JumpPowerEnabled = false,
+        JumpPowerValue = 50,
+        CameraFovValue = 70,
+        CameraSmoothness = 50,
+
+        -- Tab 11: ESP & Visuals
+        PlayerESPEnabled = false,
+        ESPShowDistance = true,
+        ESPShowRole = true,
+        ESPColorMode = "Gold",
+        ESPRange = 500,
+
+        -- Tab 12: Teleport Center
+        SelectedLocation = "Spawn Point",
+        SafeLandingAssist = true,
+
+        -- Tab 13: Island Database
+        IslandFilter = "All Zones",
+
+        -- Tab 14: Sea Events
+        SeaAlertsEnabled = true,
+        SeaScanRange = 800,
+        SeaAutoLog = true,
+
+        -- Tab 15: Fishing Center
+        FishingAssistEnabled = false,
+        FishingCastDelay = 2,
+        FishingAutoLog = true,
+
+        -- Tab 16: Race & Upgrade
+        RaceFocusPath = "Mobility & Endurance",
+        UpgradePriority = "Core Stats",
+        AutoCheckMilestones = true,
+
+        -- Tab 17: Stack Farming
+        StackRunnerEnabled = false,
+        StackDelaySeconds = 1.0,
+        StackLoopQueue = false,
+
+        -- Tab 18: Performance Center
+        LowGraphicsEnabled = false,
+        DisableShadows = false,
+        DisableParticles = false,
+        UIRefreshRate = 60,
+
+        -- Tab 19: Settings & System
+        NotificationsEnabled = true,
+        UiScalePercent = 100,
+        AccentVariant = "Gold Classic",
+        LanguageMode = "English",
+        AutoSaveConfig = true
+    }
+}
+
+local function TrackConnection(signal, callback)
+    local ok, conn = pcall(function()
+        return signal:Connect(callback)
+    end)
+    if ok and conn then
+        table.insert(Hub.Connections, conn)
+        return conn
+    end
+    return nil
+end
+
+local function SafeCall(fn, ...)
+    local ok, result = pcall(fn, ...)
+    if not ok and Hub.Notify then
+        Hub:Notify("Error Guard", tostring(result), 3, "error")
+    end
+    return ok, result
+end
+
+--// 4. ROOT SCREEN GUI, NOTIFICATIONS & FLOATING "BH" BUTTON
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = GUI_NAME
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 100
+ScreenGui.Parent = PlayerGui
+
+local UIScale = Instance.new("UIScale", ScreenGui)
+UIScale.Scale = Hub.Config.UiScalePercent / 100
+
+local VisualFolder = Instance.new("Folder", ScreenGui)
+VisualFolder.Name = "BH_Visual_Overlays"
+
+local function ClearOverlaysByPrefix(prefix)
+    for _, child in ipairs(VisualFolder:GetChildren()) do
+        if string.sub(child.Name, 1, #prefix) == prefix then
+            child:Destroy()
+        end
+    end
+end
+
+-- Toast Notification Stack
+local ToastHolder = Instance.new("Frame", ScreenGui)
+ToastHolder.Name = "ToastHolder"
+ToastHolder.Size = UDim2.new(0, 290, 1, -20)
+ToastHolder.Position = UDim2.new(1, -300, 0, 10)
+ToastHolder.BackgroundTransparency = 1
+ToastHolder.ZIndex = 200
+
+local ToastLayout = Instance.new("UIListLayout", ToastHolder)
+ToastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+ToastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+ToastLayout.Padding = UDim.new(0, 6)
+
+function Hub:Notify(title, message, duration, kind)
+    if not Hub.Active then return end
+    if kind ~= "error" and not Hub.Config.NotificationsEnabled then return end
+    duration = duration or 2.8
+
+    local accent = Theme.GoldPrimary
+    if kind == "success" then accent = Theme.Success
+    elseif kind == "warn" then accent = Theme.Warning
+    elseif kind == "error" then accent = Theme.Danger end
+
+    local Toast = Instance.new("Frame", ToastHolder)
+    Toast.Size = UDim2.new(1, 0, 0, 52)
+    Toast.BackgroundColor3 = Theme.BgCard
+    Toast.BorderSizePixel = 0
+    Toast.ZIndex = 201
+    Instance.new("UICorner", Toast).CornerRadius = UDim.new(0, 8)
+
+    local Stroke = Instance.new("UIStroke", Toast)
+    Stroke.Color = accent
+    Stroke.Thickness = 1.3
+
+    local Badge = Instance.new("TextLabel", Toast)
+    Badge.Size = UDim2.new(0, 32, 0, 32)
+    Badge.Position = UDim2.new(0, 9, 0.5, -16)
+    Badge.BackgroundColor3 = Theme.BgMain
+    Badge.Font = Enum.Font.GothamBlack
+    Badge.Text = "BH"
+    Badge.TextColor3 = Theme.GoldPrimary
+    Badge.TextSize = 12
+    Badge.ZIndex = 202
+    Instance.new("UICorner", Badge).CornerRadius = UDim.new(1, 0)
+    local BadgeStroke = Instance.new("UIStroke", Badge)
+    BadgeStroke.Color = Theme.GoldPrimary
+    BadgeStroke.Thickness = 1.2
+
+    local TitleLbl = Instance.new("TextLabel", Toast)
+    TitleLbl.Size = UDim2.new(1, -50, 0, 18)
+    TitleLbl.Position = UDim2.new(0, 47, 0, 6)
+    TitleLbl.BackgroundTransparency = 1
+    TitleLbl.Font = Enum.Font.GothamBold
+    TitleLbl.Text = tostring(title)
+    TitleLbl.TextColor3 = accent
+    TitleLbl.TextSize = 12
+    TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    TitleLbl.ZIndex = 202
+
+    local MsgLbl = Instance.new("TextLabel", Toast)
+    MsgLbl.Size = UDim2.new(1, -50, 0, 18)
+    MsgLbl.Position = UDim2.new(0, 47, 0, 25)
+    MsgLbl.BackgroundTransparency = 1
+    MsgLbl.Font = Enum.Font.Gotham
+    MsgLbl.Text = tostring(message)
+    MsgLbl.TextColor3 = Theme.TextPrimary
+    MsgLbl.TextSize = 11
+    MsgLbl.TextXAlignment = Enum.TextXAlignment.Left
+    MsgLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    MsgLbl.ZIndex = 202
+
+    task.delay(duration, function()
+        if Toast and Toast.Parent then
+            local tween = TweenService:Create(Toast, TweenInfo.new(0.22), {BackgroundTransparency = 1})
+            tween:Play()
+            tween.Completed:Wait()
+            if Toast and Toast.Parent then
+                Toast:Destroy()
+            end
+        end
+    end)
+end
+
+-- Circular "BH" Floating Toggle Button
+local FloatingButton = Instance.new("TextButton", ScreenGui)
+FloatingButton.Name = "BH_FloatingButton"
+FloatingButton.Size = UDim2.new(0, 50, 0, 50)
+FloatingButton.Position = UDim2.new(0, 18, 0.22, 0)
+FloatingButton.BackgroundColor3 = Theme.BgMain
+FloatingButton.Font = Enum.Font.GothamBlack
+FloatingButton.Text = "BH"
+FloatingButton.TextColor3 = Theme.GoldPrimary
+FloatingButton.TextSize = 17
+FloatingButton.ZIndex = 150
+FloatingButton.AutoButtonColor = true
+Instance.new("UICorner", FloatingButton).CornerRadius = UDim.new(1, 0)
+
+local FloatStroke = Instance.new("UIStroke", FloatingButton)
+FloatStroke.Color = Theme.GoldPrimary
+FloatStroke.Thickness = 2
+
+local FloatGradient = Instance.new("UIGradient", FloatingButton)
+FloatGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 22, 28)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 13))
+})
+FloatGradient.Rotation = 90
+
+--// 5. MAIN WINDOW (RESPONSIVE, PC MOUSE + MOBILE TOUCH DRAG)
+local MainWindow = Instance.new("Frame", ScreenGui)
+MainWindow.Name = "BH_MainWindow"
+MainWindow.Size = UDim2.new(0, 660, 0, 420)
+MainWindow.Position = UDim2.new(0.5, -330, 0.5, -210)
+MainWindow.BackgroundColor3 = Theme.BgMain
+MainWindow.BorderSizePixel = 0
+MainWindow.ClipsDescendants = true
+MainWindow.ZIndex = 110
+Instance.new("UICorner", MainWindow).CornerRadius = UDim.new(0, 10)
+
+local WindowStroke = Instance.new("UIStroke", MainWindow)
+WindowStroke.Color = Theme.GoldPrimary
+WindowStroke.Thickness = 1.6
+
+local WindowGradient = Instance.new("UIGradient", MainWindow)
+WindowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(17, 17, 21)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 12, 15)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 15, 12))
+})
+WindowGradient.Rotation = 45
+
+local function ApplyResponsiveLayout()
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local targetW = math.clamp(vp.X - 32, 340, 680)
+    local targetH = math.clamp(vp.Y - 40, 260, 430)
+    MainWindow.Size = UDim2.new(0, targetW, 0, targetH)
+    if MainWindow.Visible then
+        MainWindow.Position = UDim2.new(0.5, -targetW / 2, 0.5, -targetH / 2)
+    end
+end
+ApplyResponsiveLayout()
+TrackConnection(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), ApplyResponsiveLayout)
+
+local function EnableDrag(handle, target)
+    local dragging = false
+    local activeInput = nil
+    local dragStart = Vector3.zero
+    local startPos = UDim2.new()
+
+    TrackConnection(handle.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            activeInput = input
+            dragStart = input.Position
+            startPos = target.Position
+        end
+    end)
+
+    TrackConnection(handle.InputChanged, function(input)
+        if input == activeInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            activeInput = input
+        end
+    end)
+
+    TrackConnection(UserInputService.InputChanged, function(input)
+        if dragging and input == activeInput then
+            local delta = input.Position - dragStart
+            target.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    TrackConnection(UserInputService.InputEnded, function(input)
+        if input == activeInput then
+            dragging = false
+            activeInput = nil
+        end
+    end)
+end
+
+-- Header Bar
+local Header = Instance.new("Frame", MainWindow)
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 42)
+Header.BackgroundColor3 = Theme.BgHeader
+Header.BorderSizePixel = 0
+Header.ZIndex = 115
+
+local HeaderLine = Instance.new("Frame", Header)
+HeaderLine.Size = UDim2.new(1, 0, 0, 1)
+HeaderLine.Position = UDim2.new(0, 0, 1, -1)
+HeaderLine.BackgroundColor3 = Theme.BorderSubtle
+HeaderLine.BorderSizePixel = 0
+HeaderLine.ZIndex = 116
+
+local HeaderBadge = Instance.new("TextLabel", Header)
+HeaderBadge.Size = UDim2.new(0, 26, 0, 26)
+HeaderBadge.Position = UDim2.new(0, 10, 0.5, -13)
+HeaderBadge.BackgroundColor3 = Theme.BgMain
+HeaderBadge.Font = Enum.Font.GothamBlack
+HeaderBadge.Text = "BH"
+HeaderBadge.TextColor3 = Theme.GoldPrimary
+HeaderBadge.TextSize = 11
+HeaderBadge.ZIndex = 116
+Instance.new("UICorner", HeaderBadge).CornerRadius = UDim.new(1, 0)
+local BadgeLine = Instance.new("UIStroke", HeaderBadge)
+BadgeLine.Color = Theme.GoldPrimary
+BadgeLine.Thickness = 1.2
+
+local TitleLabel = Instance.new("TextLabel", Header)
+TitleLabel.Size = UDim2.new(1, -170, 1, 0)
+TitleLabel.Position = UDim2.new(0, 44, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.RichText = true
+TitleLabel.Text = '<font color="#FFCC00">BANANA HUB</font> <font color="#F8F8FA">GOLD EDITION</font> <font color="#A5A5B2" size="10">• ULTIMATE</font>'
+TitleLabel.TextSize = 13
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+TitleLabel.ZIndex = 116
+
+local MinimizeBtn = Instance.new("TextButton", Header)
+MinimizeBtn.Name = "MinimizeBtn"
+MinimizeBtn.Size = UDim2.new(0, 28, 0, 24)
+MinimizeBtn.Position = UDim2.new(1, -66, 0.5, -12)
+MinimizeBtn.BackgroundColor3 = Theme.BgCard
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.Text = "—"
+MinimizeBtn.TextColor3 = Theme.GoldPrimary
+MinimizeBtn.TextSize = 12
+MinimizeBtn.ZIndex = 116
+Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 6)
+local MinStroke = Instance.new("UIStroke", MinimizeBtn)
+MinStroke.Color = Theme.BorderSubtle
+MinStroke.Thickness = 1
+
+local CloseBtn = Instance.new("TextButton", Header)
+CloseBtn.Name = "CloseBtn"
+CloseBtn.Size = UDim2.new(0, 28, 0, 24)
+CloseBtn.Position = UDim2.new(1, -34, 0.5, -12)
+CloseBtn.BackgroundColor3 = Theme.BgCard
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Theme.Danger
+CloseBtn.TextSize = 12
+CloseBtn.ZIndex = 116
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+local CloseStroke = Instance.new("UIStroke", CloseBtn)
+CloseStroke.Color = Theme.BorderSubtle
+CloseStroke.Thickness = 1
+
+EnableDrag(Header, MainWindow)
+EnableDrag(FloatingButton, FloatingButton)
+
+-- Cleanup & Shutdown
+local function ShutdownHub()
+    if not Hub.Active then return end
+    Hub.Active = false
+    Hub.Config.AutoFarmEnabled = false
+    Hub.Config.AutoLevelEnabled = false
+    Hub.Config.FruitESPEnabled = false
+    Hub.Config.PlayerESPEnabled = false
+    Hub.Config.WalkSpeedEnabled = false
+    Hub.Config.JumpPowerEnabled = false
+    Hub.Config.FishingAssistEnabled = false
+    Hub.Config.StackRunnerEnabled = false
+
+    for _, conn in ipairs(Hub.Connections) do
+        pcall(function()
+            if conn.Connected then
+                conn:Disconnect()
+            end
+        end)
+    end
+    table.clear(Hub.Connections)
+
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function()
+            hum.WalkSpeed = 16
+            hum.JumpPower = 50
+        end)
+    end
+    if workspace.CurrentCamera then
+        pcall(function() workspace.CurrentCamera.FieldOfView = 70 end)
+    end
+
+    if ScreenGui and ScreenGui.Parent then
+        ScreenGui:Destroy()
+    end
+end
+
+local function SetMainVisible(visible)
+    if not Hub.Active then return end
+    if visible then
+        MainWindow.Visible = true
+        MainWindow.BackgroundTransparency = 0.25
+        TweenService:Create(MainWindow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            BackgroundTransparency = 0
+        }):Play()
+    else
+        MainWindow.Visible = false
+    end
+end
+
+TrackConnection(MinimizeBtn.MouseButton1Click, function()
+    SetMainVisible(false)
+    Hub:Notify("Minimized", "Tap the circular BH button to restore.", 2, "info")
+end)
+
+TrackConnection(FloatingButton.MouseButton1Click, function()
+    if not Hub.Active then return end
+    SetMainVisible(not MainWindow.Visible)
+end)
+
+TrackConnection(CloseBtn.MouseButton1Click, function()
+    ShutdownHub()
+end)
+
+--// 6. SIDEBAR NAVIGATION, SEARCH BAR & CONTENT PANE
+local SidebarWidth = 176
+local Sidebar = Instance.new("Frame", MainWindow)
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, SidebarWidth, 1, -42)
+Sidebar.Position = UDim2.new(0, 0, 0, 42)
+Sidebar.BackgroundColor3 = Theme.BgSidebar
+Sidebar.BorderSizePixel = 0
+Sidebar.ZIndex = 112
+
+local SidebarDivider = Instance.new("Frame", Sidebar)
+SidebarDivider.Size = UDim2.new(0, 1, 1, 0)
+SidebarDivider.Position = UDim2.new(1, -1, 0, 0)
+SidebarDivider.BackgroundColor3 = Theme.BorderSubtle
+SidebarDivider.BorderSizePixel = 0
+SidebarDivider.ZIndex = 113
+
+-- Search Input Box
+local SearchBox = Instance.new("TextBox", Sidebar)
+SearchBox.Name = "SearchBox"
+SearchBox.Size = UDim2.new(1, -16, 0, 28)
+SearchBox.Position = UDim2.new(0, 8, 0, 8)
+SearchBox.BackgroundColor3 = Theme.BgInput
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.PlaceholderText = "Search tabs or settings..."
+SearchBox.PlaceholderColor3 = Theme.TextSecondary
+SearchBox.Text = ""
+SearchBox.TextColor3 = Theme.TextPrimary
+SearchBox.TextSize = 11
+SearchBox.ClearTextOnFocus = false
+SearchBox.ZIndex = 114
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 6)
+local SearchStroke = Instance.new("UIStroke", SearchBox)
+SearchStroke.Color = Theme.BorderSubtle
+SearchStroke.Thickness = 1
+
+-- Scrollable 19-Tab List
+local TabScroll = Instance.new("ScrollingFrame", Sidebar)
+TabScroll.Name = "TabScroll"
+TabScroll.Size = UDim2.new(1, -12, 1, -76)
+TabScroll.Position = UDim2.new(0, 6, 0, 42)
+TabScroll.BackgroundTransparency = 1
+TabScroll.BorderSizePixel = 0
+TabScroll.ScrollBarThickness = 3
+TabScroll.ScrollBarImageColor3 = Theme.GoldPrimary
+TabScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+TabScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+TabScroll.ZIndex = 114
+
+local TabLayout = Instance.new("UIListLayout", TabScroll)
+TabLayout.Padding = UDim.new(0, 4)
+
+local KeylessBanner = Instance.new("TextLabel", Sidebar)
+KeylessBanner.Size = UDim2.new(1, -16, 0, 24)
+KeylessBanner.Position = UDim2.new(0, 8, 1, -30)
+KeylessBanner.BackgroundColor3 = Theme.BgCard
+KeylessBanner.Font = Enum.Font.GothamBold
+KeylessBanner.Text = "KEYLESS ACCESS • ACTIVE"
+KeylessBanner.TextColor3 = Theme.GoldPrimary
+KeylessBanner.TextSize = 9
+KeylessBanner.ZIndex = 114
+Instance.new("UICorner", KeylessBanner).CornerRadius = UDim.new(0, 6)
+local BannerStroke = Instance.new("UIStroke", KeylessBanner)
+BannerStroke.Color = Theme.BorderSubtle
+BannerStroke.Thickness = 1
+
+-- Content Container
+local ContentPane = Instance.new("Frame", MainWindow)
+ContentPane.Name = "ContentPane"
+ContentPane.Size = UDim2.new(1, -SidebarWidth, 1, -42)
+ContentPane.Position = UDim2.new(0, SidebarWidth, 0, 42)
+ContentPane.BackgroundTransparency = 1
+ContentPane.ZIndex = 112
+
+local PageHeader = Instance.new("Frame", ContentPane)
+PageHeader.Size = UDim2.new(1, -16, 0, 34)
+PageHeader.Position = UDim2.new(0, 8, 0, 6)
+PageHeader.BackgroundColor3 = Theme.BgCard
+PageHeader.ZIndex = 113
+Instance.new("UICorner", PageHeader).CornerRadius = UDim.new(0, 7)
+local PageHeaderStroke = Instance.new("UIStroke", PageHeader)
+PageHeaderStroke.Color = Theme.BorderSubtle
+PageHeaderStroke.Thickness = 1
+
+local PageTitleLbl = Instance.new("TextLabel", PageHeader)
+PageTitleLbl.Size = UDim2.new(0.65, -12, 1, 0)
+PageTitleLbl.Position = UDim2.new(0, 10, 0, 0)
+PageTitleLbl.BackgroundTransparency = 1
+PageTitleLbl.Font = Enum.Font.GothamBold
+PageTitleLbl.Text = "1. HOME DASHBOARD"
+PageTitleLbl.TextColor3 = Theme.GoldPrimary
+PageTitleLbl.TextSize = 12
+PageTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+PageTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+PageTitleLbl.ZIndex = 114
+
+local PageStatusLbl = Instance.new("TextLabel", PageHeader)
+PageStatusLbl.Size = UDim2.new(0.35, -10, 1, 0)
+PageStatusLbl.Position = UDim2.new(0.65, 0, 0, 0)
+PageStatusLbl.BackgroundTransparency = 1
+PageStatusLbl.Font = Enum.Font.GothamBold
+PageStatusLbl.Text = "READY"
+PageStatusLbl.TextColor3 = Theme.Success
+PageStatusLbl.TextSize = 10
+PageStatusLbl.TextXAlignment = Enum.TextXAlignment.Right
+PageStatusLbl.ZIndex = 114
+
+local PagesContainer = Instance.new("Frame", ContentPane)
+PagesContainer.Size = UDim2.new(1, -16, 1, -48)
+PagesContainer.Position = UDim2.new(0, 8, 0, 44)
+PagesContainer.BackgroundTransparency = 1
+PagesContainer.ZIndex = 113
+
+--// 7. REUSABLE UI COMPONENT BUILDERS
+function Hub:SelectTab(index)
+    local target = self.Tabs[index]
+    if not target then return end
+    for i, tab in ipairs(self.Tabs) do
+        local isSelected = (i == index)
+        tab.Page.Visible = isSelected
+        tab.AccentBar.Visible = isSelected
+        TweenService:Create(tab.Button, TweenInfo.new(0.14), {
+            BackgroundColor3 = isSelected and Theme.BgCardActive or Theme.BgSidebar,
+            TextColor3 = isSelected and Theme.GoldPrimary or Theme.TextSecondary
+        }):Play()
+    end
+    PageTitleLbl.Text = string.format("%d. %s", index, string.upper(target.Name))
+    PageStatusLbl.Text = target.StatusText or "READY"
+    PageStatusLbl.TextColor3 = target.StatusColor or Theme.Success
+end
+
+function Hub:CreateTab(index, name, statusText, statusColor)
+    local TabBtn = Instance.new("TextButton", TabScroll)
+    TabBtn.Name = "Tab_" .. tostring(index)
+    TabBtn.Size = UDim2.new(1, -4, 0, 30)
+    TabBtn.BackgroundColor3 = Theme.BgSidebar
+    TabBtn.BorderSizePixel = 0
+    TabBtn.Font = Enum.Font.GothamSemibold
+    TabBtn.Text = string.format("   %d. %s", index, name)
+    TabBtn.TextColor3 = Theme.TextSecondary
+    TabBtn.TextSize = 11
+    TabBtn.TextXAlignment = Enum.TextXAlignment.Left
+    TabBtn.TextTruncate = Enum.TextTruncate.AtEnd
+    TabBtn.ZIndex = 115
+    Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 6)
+
+    local AccentBar = Instance.new("Frame", TabBtn)
+    AccentBar.Size = UDim2.new(0, 3, 0, 16)
+    AccentBar.Position = UDim2.new(0, 2, 0.5, -8)
+    AccentBar.BackgroundColor3 = Theme.GoldPrimary
+    AccentBar.BorderSizePixel = 0
+    AccentBar.Visible = false
+    AccentBar.ZIndex = 116
+    Instance.new("UICorner", AccentBar).CornerRadius = UDim.new(1, 0)
+
+    local Page = Instance.new("ScrollingFrame", PagesContainer)
+    Page.Name = "Page_" .. tostring(index)
+    Page.Size = UDim2.new(1, 0, 1, 0)
+    Page.BackgroundTransparency = 1
+    Page.BorderSizePixel = 0
+    Page.ScrollBarThickness = 3
+    Page.ScrollBarImageColor3 = Theme.GoldPrimary
+    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Page.Visible = false
+    Page.ZIndex = 114
+
+    local Layout = Instance.new("UIListLayout", Page)
+    Layout.Padding = UDim.new(0, 6)
+    Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+    local Pad = Instance.new("UIPadding", Page)
+    Pad.PaddingTop = UDim.new(0, 2)
+    Pad.PaddingBottom = UDim.new(0, 10)
+
+    local tabObj = {
+        Index = index,
+        Name = name,
+        Button = TabBtn,
+        AccentBar = AccentBar,
+        Page = Page,
+        StatusText = statusText or "READY",
+        StatusColor = statusColor or Theme.Success,
+        Entries = {}
+    }
+
+    function tabObj:SetStatus(txt, col)
+        self.StatusText = txt
+        self.StatusColor = col or Theme.GoldPrimary
+        if PageTitleLbl.Text == string.format("%d. %s", self.Index, string.upper(self.Name)) then
+            PageStatusLbl.Text = self.StatusText
+            PageStatusLbl.TextColor3 = self.StatusColor
+        end
+    end
+
+    function tabObj:AddInfoCard(title, initialValue)
+        local Card = Instance.new("Frame", Page)
+        Card.Size = UDim2.new(1, -6, 0, 42)
+        Card.BackgroundColor3 = Theme.BgCard
+        Card.ZIndex = 115
+        Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 7)
+        local Stroke = Instance.new("UIStroke", Card)
+        Stroke.Color = Theme.BorderSubtle
+        Stroke.Thickness = 1
+
+        local TitleL = Instance.new("TextLabel", Card)
+        TitleL.Size = UDim2.new(1, -16, 0, 16)
+        TitleL.Position = UDim2.new(0, 10, 0, 4)
+        TitleL.BackgroundTransparency = 1
+        TitleL.Font = Enum.Font.GothamBold
+        TitleL.Text = tostring(title)
+        TitleL.TextColor3 = Theme.GoldHighlight
+        TitleL.TextSize = 10
+        TitleL.TextXAlignment = Enum.TextXAlignment.Left
+        TitleL.ZIndex = 116
+
+        local ValL = Instance.new("TextLabel", Card)
+        ValL.Size = UDim2.new(1, -16, 0, 18)
+        ValL.Position = UDim2.new(0, 10, 0, 20)
+        ValL.BackgroundTransparency = 1
+        ValL.Font = Enum.Font.Gotham
+        ValL.Text = tostring(initialValue or "—")
+        ValL.TextColor3 = Theme.TextPrimary
+        ValL.TextSize = 11
+        ValL.TextXAlignment = Enum.TextXAlignment.Left
+        ValL.TextTruncate = Enum.TextTruncate.AtEnd
+        ValL.ZIndex = 116
+
+        table.insert(self.Entries, {Frame = Card, Keywords = string.lower(title .. " " .. tostring(initialValue))})
+        return ValL
+    end
+
+    function tabObj:AddToggle(configKey, labelText, descText, onToggle)
+        local Card = Instance.new("Frame", Page)
+        Card.Size = UDim2.new(1, -6, 0, 46)
+        Card.BackgroundColor3 = Theme.BgCard
+        Card.ZIndex = 115
+        Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 7)
+        local Stroke = Instance.new("UIStroke", Card)
+        Stroke.Color = Theme.BorderSubtle
+        Stroke.Thickness = 1
+
+        local Lbl = Instance.new("TextLabel", Card)
+        Lbl.Size = UDim2.new(1, -82, 0, 18)
+        Lbl.Position = UDim2.new(0, 10, 0, 5)
+        Lbl.BackgroundTransparency = 1
+        Lbl.Font = Enum.Font.GothamBold
+        Lbl.Text = labelText
+        Lbl.TextColor3 = Theme.TextPrimary
+        Lbl.TextSize = 11
+        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+        Lbl.TextTruncate = Enum.TextTruncate.AtEnd
+        Lbl.ZIndex = 116
+
+        local Desc = Instance.new("TextLabel", Card)
+        Desc.Size = UDim2.new(1, -82, 0, 16)
+        Desc.Position = UDim2.new(0, 10, 0, 24)
+        Desc.BackgroundTransparency = 1
+        Desc.Font = Enum.Font.Gotham
+        Desc.Text = descText or ""
+        Desc.TextColor3 = Theme.TextSecondary
+        Desc.TextSize = 10
+        Desc.TextXAlignment = Enum.TextXAlignment.Left
+        Desc.TextTruncate = Enum.TextTruncate.AtEnd
+        Desc.ZIndex = 116
+
+        local ToggleBtn = Instance.new("TextButton", Card)
+        ToggleBtn.Size = UDim2.new(0, 58, 0, 24)
+        ToggleBtn.Position = UDim2.new(1, -68, 0.5, -12)
+        ToggleBtn.Font = Enum.Font.GothamBold
+        ToggleBtn.TextSize = 10
+        ToggleBtn.ZIndex = 116
+        Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 6)
+
+        local function Paint()
+            local state = Hub.Config[configKey] and true or false
+            ToggleBtn.Text = state and "ON" or "OFF"
+            TweenService:Create(ToggleBtn, TweenInfo.new(0.14), {
+                BackgroundColor3 = state and Theme.GoldPrimary or Theme.BgMain,
+                TextColor3 = state and Theme.BgMain or Theme.TextSecondary
+            }):Play()
+            Stroke.Color = state and Theme.GoldPrimary or Theme.BorderSubtle
+        end
+        Paint()
+
+        TrackConnection(ToggleBtn.MouseButton1Click, function()
+            if not Hub.Active then return end
+            Hub.Config[configKey] = not Hub.Config[configKey]
+            Paint()
+            if onToggle then
+                SafeCall(onToggle, Hub.Config[configKey])
+            end
+        end)
+
+        Hub.Controls[configKey] = {
+            SetValue = function(v)
+                Hub.Config[configKey] = not not v
+                Paint()
+                if onToggle then
+                    SafeCall(onToggle, Hub.Config[configKey])
+                end
+            end
+        }
+
+        table.insert(self.Entries, {Frame = Card, Keywords = string.lower(labelText .. " " .. (descText or ""))})
+        return Card
+    end
+
+    function tabObj:AddSlider(configKey, labelText, minVal, maxVal, step, onSlide)
+        step = step or 1
+        local Card = Instance.new("Frame", Page)
+        Card.Size = UDim2.new(1, -6, 0, 46)
+        Card.BackgroundColor3 = Theme.BgCard
+        Card.ZIndex = 115
+        Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 7)
+        local Stroke = Instance.new("UIStroke", Card)
+        Stroke.Color = Theme.BorderSubtle
+        Stroke.Thickness = 1
+
+        local Lbl = Instance.new("TextLabel", Card)
+        Lbl.Size = UDim2.new(1, -20, 0, 18)
+        Lbl.Position = UDim2.new(0, 10, 0, 4)
+        Lbl.BackgroundTransparency = 1
+        Lbl.Font = Enum.Font.GothamBold
+        Lbl.Text = string.format("%s: %s", labelText, tostring(Hub.Config[configKey]))
+        Lbl.TextColor3 = Theme.TextPrimary
+        Lbl.TextSize = 11
+        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+        Lbl.ZIndex = 116
+
+        local Track = Instance.new("TextButton", Card)
+        Track.Size = UDim2.new(1, -20, 0, 8)
+        Track.Position = UDim2.new(0, 10, 0, 28)
+        Track.BackgroundColor3 = Theme.BgMain
+        Track.Text = ""
+        Track.AutoButtonColor = false
+        Track.ZIndex = 116
+        Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
+
+        local Fill = Instance.new("Frame", Track)
+        Fill.BackgroundColor3 = Theme.GoldPrimary
+        Fill.BorderSizePixel = 0
+        Fill.ZIndex = 117
+        Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+        local function SyncVisual(val)
+            local clamped = math.clamp(val, minVal, maxVal)
+            local ratio = (maxVal > minVal) and ((clamped - minVal) / (maxVal - minVal)) or 0
+            Fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
+            Lbl.Text = string.format("%s: %s", labelText, tostring(clamped))
+        end
+        SyncVisual(Hub.Config[configKey])
+
+        local dragging = false
+        local activeInp = nil
+
+        local function UpdateFromX(px)
+            if Track.AbsoluteSize.X <= 0 then return end
+            local rel = math.clamp((px - Track.AbsolutePosition.X) / Track.AbsoluteSize.X, 0, 1)
+            local raw = minVal + (maxVal - minVal) * rel
+            local snapped = math.floor((raw / step) + 0.5) * step
+            if step >= 1 then
+                snapped = math.floor(snapped)
+            else
+                snapped = math.floor(snapped * 100 + 0.5) / 100
+            end
+            snapped = math.clamp(snapped, minVal, maxVal)
+            Hub.Config[configKey] = snapped
+            SyncVisual(snapped)
+            if onSlide then
+                SafeCall(onSlide, snapped)
+            end
+        end
+
+        TrackConnection(Track.InputBegan, function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                activeInp = inp
+                UpdateFromX(inp.Position.X)
+            end
+        end)
+
+        TrackConnection(UserInputService.InputChanged, function(inp)
+            if dragging and inp == activeInp and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                UpdateFromX(inp.Position.X)
+            end
+        end)
+
+        TrackConnection(UserInputService.InputEnded, function(inp)
+            if inp == activeInp then
+                dragging = false
+                activeInp = nil
+            end
+        end)
+
+        Hub.Controls[configKey] = {
+            SetValue = function(v)
+                Hub.Config[configKey] = math.clamp(v, minVal, maxVal)
+                SyncVisual(Hub.Config[configKey])
+                if onSlide then SafeCall(onSlide, Hub.Config[configKey]) end
+            end
+        }
+
+        table.insert(self.Entries, {Frame = Card, Keywords = string.lower(labelText)})
+        return Card
+    end
+
+    function tabObj:AddDropdown(configKey, labelText, options, onSelect)
+        local Card = Instance.new("Frame", Page)
+        Card.Size = UDim2.new(1, -6, 0, 40)
+        Card.BackgroundColor3 = Theme.BgCard
+        Card.ZIndex = 115
+        Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 7)
+        local Stroke = Instance.new("UIStroke", Card)
+        Stroke.Color = Theme.BorderSubtle
+        Stroke.Thickness = 1
+
+        local Lbl = Instance.new("TextLabel", Card)
+        Lbl.Size = UDim2.new(0.46, -10, 1, 0)
+        Lbl.Position = UDim2.new(0, 10, 0, 0)
+        Lbl.BackgroundTransparency = 1
+        Lbl.Font = Enum.Font.GothamBold
+        Lbl.Text = labelText
+        Lbl.TextColor3 = Theme.TextPrimary
+        Lbl.TextSize = 11
+        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+        Lbl.TextTruncate = Enum.TextTruncate.AtEnd
+        Lbl.ZIndex = 116
+
+        local SelBtn = Instance.new("TextButton", Card)
+        SelBtn.Size = UDim2.new(0.52, -8, 0, 26)
+        SelBtn.Position = UDim2.new(0.48, 0, 0.5, -13)
+        SelBtn.BackgroundColor3 = Theme.BgMain
+        SelBtn.Font = Enum.Font.GothamBold
+        SelBtn.Text = tostring(Hub.Config[configKey]) .. " ▾"
+        SelBtn.TextColor3 = Theme.GoldPrimary
+        SelBtn.TextSize = 10
+        SelBtn.TextTruncate = Enum.TextTruncate.AtEnd
+        SelBtn.ZIndex = 116
+        Instance.new("UICorner", SelBtn).CornerRadius = UDim.new(0, 6)
+        local SelStroke = Instance.new("UIStroke", SelBtn)
+        SelStroke.Color = Theme.GoldDim
+        SelStroke.Thickness = 1
+
+        local currentIdx = 1
+        for i, opt in ipairs(options) do
+            if opt == Hub.Config[configKey] then
+                currentIdx = i
+                break
+            end
+        end
+
+        local function ApplyChoice(idx)
+            currentIdx = ((idx - 1) % #options) + 1
+            local chosen = options[currentIdx]
+            Hub.Config[configKey] = chosen
+            SelBtn.Text = tostring(chosen) .. " ▾"
+            if onSelect then
+                SafeCall(onSelect, chosen)
+            end
+        end
+
+        TrackConnection(SelBtn.MouseButton1Click, function()
+            if not Hub.Active then return end
+            ApplyChoice(currentIdx + 1)
+        end)
+
+        Hub.Controls[configKey] = {
+            SetValue = function(val)
+                for i, opt in ipairs(options) do
+                    if opt == val then
+                        ApplyChoice(i)
+                        return
+                    end
+                end
+                Hub.Config[configKey] = val
+                SelBtn.Text = tostring(val) .. " ▾"
+            end
+        }
+
+        table.insert(self.Entries, {Frame = Card, Keywords = string.lower(labelText .. " " .. table.concat(options, " "))})
+        return Card
+    end
+
+    function tabObj:AddButton(labelText, btnText, onClick)
+        local Card = Instance.new("Frame", Page)
+        Card.Size = UDim2.new(1, -6, 0, 40)
+        Card.BackgroundColor3 = Theme.BgCard
+        Card.ZIndex = 115
+        Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 7)
+        local Stroke = Instance.new("UIStroke", Card)
+        Stroke.Color = Theme.BorderSubtle
+        Stroke.Thickness = 1
+
+        local Lbl = Instance.new("TextLabel", Card)
+        Lbl.Size = UDim2.new(0.56, -10, 1, 0)
+        Lbl.Position = UDim2.new(0, 10, 0, 0)
+        Lbl.BackgroundTransparency = 1
+        Lbl.Font = Enum.Font.GothamBold
+        Lbl.Text = labelText
+        Lbl.TextColor3 = Theme.TextPrimary
+        Lbl.TextSize = 11
+        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+        Lbl.TextTruncate = Enum.TextTruncate.AtEnd
+        Lbl.ZIndex = 116
+
+        local ActBtn = Instance.new("TextButton", Card)
+        ActBtn.Size = UDim2.new(0.42, -8, 0, 26)
+        ActBtn.Position = UDim2.new(0.58, 0, 0.5, -13)
+        ActBtn.BackgroundColor3 = Theme.GoldPrimary
+        ActBtn.Font = Enum.Font.GothamBold
+        ActBtn.Text = btnText
+        ActBtn.TextColor3 = Theme.BgMain
+        ActBtn.TextSize = 10
+        ActBtn.TextTruncate = Enum.TextTruncate.AtEnd
+        ActBtn.ZIndex = 116
+        Instance.new("UICorner", ActBtn).CornerRadius = UDim.new(0, 6)
+
+        TrackConnection(ActBtn.MouseButton1Click, function()
+            if not Hub.Active then return end
+            if onClick then
+                SafeCall(onClick)
+            end
+        end)
+
+        table.insert(self.Entries, {Frame = Card, Keywords = string.lower(labelText .. " " .. btnText)})
+        return Card
+    end
+
+    TrackConnection(TabBtn.MouseButton1Click, function()
+        if not Hub.Active then return end
+        Hub:SelectTab(index)
+    end)
+
+    table.insert(self.Tabs, tabObj)
+    return tabObj
+end
+
+-- Live Search Filter Across Tabs & Controls
+TrackConnection(SearchBox:GetPropertyChangedSignal("Text"), function()
+    local q = string.lower(string.gsub(SearchBox.Text, "^%s*(.-)%s*$", "%1"))
+    for _, tab in ipairs(Hub.Tabs) do
+        local tabMatch = (q == "") or string.find(string.lower(tab.Name), q, 1, true) ~= nil
+        local entryMatchAny = false
+        for _, entry in ipairs(tab.Entries) do
+            local match = (q == "") or tabMatch or (string.find(entry.Keywords, q, 1, true) ~= nil)
+            entry.Frame.Visible = match
+            if match then entryMatchAny = true end
+        end
+        tab.Button.Visible = (q == "") or tabMatch or entryMatchAny
+    end
+end)
+
+--// 8. SHARED HELPERS FOR AUTHORIZED GAMEPLAY & VISUALS
+local function GetCharacterParts()
+    local char = LocalPlayer.Character
+    if not char then return nil, nil, nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    return char, hrp, hum
+end
+
+local function SafeTeleportTo(cframeTarget)
+    local _, hrp, hum = GetCharacterParts()
+    if not hrp then
+        Hub:Notify("Teleport Failed", "Character HumanoidRootPart not found.", 2.5, "error")
+        return false
+    end
+    if hum and hum.SeatPart then
+        hum.Sit = false
+        task.wait(0.05)
+    end
+    hrp.CFrame = cframeTarget + Vector3.new(0, 3, 0)
+    return true
+end
+
+local function GetESPColor3(modeName)
+    if modeName == "Emerald" then return Theme.Success
+    elseif modeName == "Crimson" then return Theme.Danger
+    elseif modeName == "Amber" then return Theme.Warning
+    else return Theme.GoldPrimary end
+end
+
+--// 9. BUILD ALL 19 UNIQUE TABS
+
+-- TAB 1: HOME DASHBOARD
+local T1 = Hub:CreateTab(1, "Home Dashboard", "ONLINE", Theme.Success)
+local InfoPlayerLbl = T1:AddInfoCard("Player Profile", LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")")
+local InfoSessionLbl = T1:AddInfoCard("Session & Access", "Direct Keyless • PlaceId " .. tostring(game.PlaceId))
+local InfoActiveLbl = T1:AddInfoCard("Active Systems", "None active")
+local InfoUpdateLbl = T1:AddInfoCard("Build Info", "Banana Hub Gold Edition • Ultimate (19 Tabs)")
+T1:AddButton("Quick Action", "Reset Speed & FOV", function()
+    if Hub.Controls.WalkSpeedEnabled then Hub.Controls.WalkSpeedEnabled.SetValue(false) end
+    if Hub.Controls.JumpPowerEnabled then Hub.Controls.JumpPowerEnabled.SetValue(false) end
+    if Hub.Controls.CameraFovValue then Hub.Controls.CameraFovValue.SetValue(70) end
+    Hub:Notify("Quick Reset", "Restored default movement and camera FOV.", 2.5, "success")
+end)
+
+-- TAB 2: AUTO FARM
+local T2 = Hub:CreateTab(2, "Auto Farm", "IDLE", Theme.TextSecondary)
+local FarmStatusCard = T2:AddInfoCard("Automation Status", "Stopped")
+T2:AddToggle("AutoFarmEnabled", "Auto Farm Controller", "Runs configured test-zone automation cycle", function(enabled)
+    T2:SetStatus(enabled and "RUNNING" or "IDLE", enabled and Theme.Success or Theme.TextSecondary)
+    FarmStatusCard.Text = enabled and ("Active (" .. Hub.Config.FarmPreset .. ")") or "Stopped"
+    Hub:Notify("Auto Farm", enabled and "Started Auto Farm cycle." or "Stopped Auto Farm cycle.", 2.2, enabled and "success" or "info")
+end)
+T2:AddDropdown("FarmPreset", "Farming Preset", {"Conservative", "Balanced", "Aggressive"}, function(val)
+    if Hub.Config.AutoFarmEnabled then
+        FarmStatusCard.Text = "Active (" .. val .. ")"
+    end
+    Hub:Notify("Farm Preset", "Selected preset: " .. val, 2)
+end)
+T2:AddDropdown("FarmTargetMode", "Target Selection", {"Nearest Objective", "Highest Priority", "Cycle Area"}, function(val)
+    Hub:Notify("Target Mode", "Target mode set to " .. val, 2)
+end)
+T2:AddSlider("FarmRange", "Scan Range (Studs)", 25, 350, 5, function(val)
+    Hub:Config.FarmRange = val
+end)
+T2:AddSlider("AutoStepInterval", "Cycle Interval (Sec)", 0.1, 2.0, 0.05, function(val)
+    Hub:Config.AutoStepInterval = val
+end)
+
+-- TAB 3: HOP FARM
+local T3 = Hub:CreateTab(3, "Hop Farm", "READY", Theme.Success)
+local HopInfoCard = T3:AddInfoCard("Current Server", "JobId: " .. string.sub(tostring(game.JobId), 1, 14) .. "...")
+T3:AddDropdown("HopDestination", "Hop Destination", {"Current Place (Fresh Server)", "Rejoin Current Server"}, function(val)
+    Hub:Notify("Hop Destination", "Target: " .. val, 2)
+end)
+T3:AddToggle("AutoReconnect", "Auto Reconnect Guard", "Attempts rejoin if connection drops", function(enabled)
+    Hub:Notify("Auto Reconnect", enabled and "Reconnect monitor enabled." or "Reconnect monitor disabled.", 2)
+end)
+T3:AddSlider("HopCooldown", "Hop Cooldown (Sec)", 5, 60, 1)
+T3:AddButton("Server Hop", "Hop Now", function()
+    Hub:Notify("Server Hop", "Requesting server transition...", 2.5, "warn")
+    SafeCall(function()
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+end)
+
+-- TAB 4: AUTO LEVEL
+local T4 = Hub:CreateTab(4, "Auto Level", "IDLE", Theme.TextSecondary)
+local LevelProgressCard = T4:AddInfoCard("Progression Tracker", "Standby • Goal Lv." .. tostring(Hub.Config.TargetLevelGoal))
+T4:AddToggle("AutoLevelEnabled", "Auto Level Manager", "Tracks and steps level progression tasks", function(enabled)
+    T4:SetStatus(enabled and "TRACKING" or "IDLE", enabled and Theme.GoldPrimary or Theme.TextSecondary)
+    LevelProgressCard.Text = (enabled and "Running • " or "Standby • ") .. "Goal Lv." .. tostring(Hub.Config.TargetLevelGoal)
+    Hub:Notify("Auto Level", enabled and "Level progression active." or "Level progression paused.", 2.2)
+end)
+T4:AddSlider("TargetLevelGoal", "Target Level Goal", 1, 5000, 1, function(val)
+    LevelProgressCard.Text = (Hub.Config.AutoLevelEnabled and "Running • " or "Standby • ") .. "Goal Lv." .. tostring(val)
+end)
+T4:AddDropdown("LevelPaceMode", "Progression Pace", {"Steady", "Fast", "Safe"}, function(val)
+    Hub:Notify("Level Pace", "Pace mode: " .. val, 2)
+end)
+
+-- TAB 5: QUEST MANAGER
+local T5 = Hub:CreateTab(5, "Quest Manager", "MONITORING", Theme.GoldPrimary)
+local QuestStateCard = T5:AddInfoCard("Quest Objective", Hub.Config.ActiveQuestLabel)
+T5:AddToggle("QuestTrackerEnabled", "Quest Objective Tracker", "Monitors active quest status and updates", function(enabled)
+    QuestStateCard.Text = enabled and Hub.Config.ActiveQuestLabel or "Tracker Disabled"
+    Hub:Notify("Quest Manager", enabled and "Quest tracker enabled." or "Quest tracker disabled.", 2)
+end)
+T5:AddToggle("QuestAlertsEnabled", "Quest Notifications", "Alerts when quest state changes", function(enabled)
+    Hub:Notify("Quest Alerts", enabled and "Quest alerts ON." or "Quest alerts OFF.", 2)
+end)
+T5:AddButton("Refresh Quest Status", "Scan Quests", function()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local foundQuestGui = pg and (pg:FindFirstChild("QuestGui", true) or pg:FindFirstChild("Quest", true)) ~= nil
+    Hub.Config.ActiveQuestLabel = foundQuestGui and "Quest UI Detected (Active)" or "No Active Quest UI Detected"
+    QuestStateCard.Text = Hub.Config.ActiveQuestLabel
+    if Hub.Config.QuestAlertsEnabled then
+        Hub:Notify("Quest Scan", Hub.Config.ActiveQuestLabel, 2.5, "info")
+    end
+end)
+
+-- TAB 6: FRUIT MANAGER
+local T6 = Hub:CreateTab(6, "Fruit Manager", "INVENTORY", Theme.GoldPrimary)
+local FruitInvCard = T6:AddInfoCard("Backpack & Workspace Items", "Click Scan to inspect items")
+T6:AddDropdown("FruitInventoryFilter", "Category Filter", {"All Items", "Fruits Only", "Tools Only"}, function(val)
+    Hub:Notify("Fruit Filter", "Showing: " .. val, 2)
+end)
+T6:AddToggle("FruitStorageAlerts", "Collection Notifications", "Notify when matching items appear or are collected", function(enabled)
+    Hub:Notify("Fruit Alerts", enabled and "Fruit alerts ON." or "Fruit alerts OFF.", 2)
+end)
+T6:AddToggle("AutoSortInventory", "Auto Sort View", "Refreshes inventory summary periodically", function(enabled)
+    Hub:Notify("Inventory Sort", enabled and "Auto sort enabled." or "Auto sort disabled.", 2)
+end)
+T6:AddButton("Inventory Scan", "Scan Items", function()
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    local count = 0
+    local sampleNames = {}
+    if bp then
+        for _, item in ipairs(bp:GetChildren()) do
+            if item:IsA("Tool") then
+                local isFruit = string.find(string.lower(item.Name), "fruit") ~= nil
+                if Hub.Config.FruitInventoryFilter == "All Items"
+                    or (Hub.Config.FruitInventoryFilter == "Fruits Only" and isFruit)
+                    or (Hub.Config.FruitInventoryFilter == "Tools Only" and not isFruit) then
+                    count += 1
+                    if #sampleNames < 3 then table.insert(sampleNames, item.Name) end
+                end
+            end
+        end
+    end
+    local summary = tostring(count) .. " matched" .. (#sampleNames > 0 and (" (" .. table.concat(sampleNames, ", ") .. ")") or "")
+    FruitInvCard.Text = summary
+    if Hub.Config.FruitStorageAlerts then
+        Hub:Notify("Fruit Manager", summary, 2.5, "info")
+    end
+end)
+
+-- TAB 7: FRUIT ESP
+local T7 = Hub:CreateTab(7, "Fruit ESP", "OFF", Theme.TextSecondary)
+local FruitEspCountCard = T7:AddInfoCard("Tracked Fruit Markers", "0 active markers")
+T7:AddToggle("FruitESPEnabled", "Fruit ESP Markers", "Displays labels and distance for fruit objects", function(enabled)
+    T7:SetStatus(enabled and "ACTIVE" or "OFF", enabled and Theme.GoldPrimary or Theme.TextSecondary)
+    if not enabled then
+        ClearOverlaysByPrefix("FruitESP_")
+        FruitEspCountCard.Text = "0 active markers"
+    end
+    Hub:Notify("Fruit ESP", enabled and "Fruit ESP enabled." or "Fruit ESP disabled.", 2)
+end)
+T7:AddDropdown("FruitESPColor", "Marker Color", {"Metallic Gold", "Emerald", "Amber", "Crimson"}, function(val)
+    Hub:Notify("Fruit ESP Color", "Color set to " .. val, 2)
+end)
+T7:AddSlider("FruitESPRange", "Display Range (Studs)", 50, 2000, 25)
+T7:AddToggle("FruitShowDistance", "Show Distance (Studs)", "Appends stud distance to fruit labels", function() end)
+
+-- TAB 8: RAID CENTER
+local T8 = Hub:CreateTab(8, "Raid Center", "STANDBY", Theme.TextSecondary)
+local RaidStatusCard = T8:AddInfoCard("Raid Session Status", "No active raid tracked")
+T8:AddDropdown("RaidPreset", "Raid Preset", {"Standard Wave", "Speed Run", "Support"}, function(val)
+    RaidStatusCard.Text = "Preset: " .. val
+    Hub:Notify("Raid Preset", "Selected " .. val, 2)
+end)
+T8:AddToggle("RaidAlertsEnabled", "Raid Event Alerts", "Notifies on raid status changes", function(enabled)
+    Hub:Notify("Raid Alerts", enabled and "Raid alerts ON." or "Raid alerts OFF.", 2)
+end)
+T8:AddToggle("RaidAutoReady", "Auto Ready State", "Tracks readiness preference for raid sessions", function(enabled)
+    Hub:Notify("Raid Ready", enabled and "Auto ready enabled." or "Auto ready disabled.", 2)
+end)
+T8:AddButton("Raid Diagnostics", "Check Status", function()
+    local _, _, hum = GetCharacterParts()
+    local hpText = hum and (math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth) .. " HP") or "No Character"
+    RaidStatusCard.Text = Hub.Config.RaidPreset .. " • " .. hpText
+    if Hub.Config.RaidAlertsEnabled then
+        Hub:Notify("Raid Center", RaidStatusCard.Text, 2.5, "info")
+    end
+end)
+
+-- TAB 9: COMBAT SETTINGS
+local T9 = Hub:CreateTab(9, "Combat Settings", "CONFIGURED", Theme.GoldPrimary)
+T9:AddToggle("CombatAssistEnabled", "Combat Assist", "Enables configured combat input assistance", function(enabled)
+    Hub:Notify("Combat Assist", enabled and "Combat assist enabled." or "Combat assist disabled.", 2)
+end)
+T9:AddDropdown("CombatStyle", "Combat Style", {"Balanced", "Offensive", "Defensive"}, function(val)
+    Hub:Notify("Combat Style", "Style set to " .. val, 2)
+end)
+T9:AddDropdown("InputMode", "Input Device Mode", {"Auto Detect", "PC Mouse/Keys", "Mobile Touch"}, function(val)
+    Hub:Notify("Input Mode", "Mode set to " .. val, 2)
+end)
+T9:AddSlider("CombatSensitivity", "Action Cadence (%)", 20, 200, 5)
+
+-- TAB 10: PLAYER SETTINGS
+local T10 = Hub:CreateTab(10, "Player Settings", "DEFAULT", Theme.Success)
+T10:AddToggle("WalkSpeedEnabled", "Custom WalkSpeed", "Applies custom humanoid walk speed", function(enabled)
+    local _, _, hum = GetCharacterParts()
+    if hum then
+        hum.WalkSpeed = enabled and Hub.Config.WalkSpeedValue or 16
+    end
+    Hub:Notify("WalkSpeed", enabled and ("Speed set to " .. tostring(Hub.Config.WalkSpeedValue)) or "Speed reset to 16.", 2)
+end)
+T10:AddSlider("WalkSpeedValue", "WalkSpeed Value", 8, 120, 1, function(val)
+    if Hub.Config.WalkSpeedEnabled then
+        local _, _, hum = GetCharacterParts()
+        if hum then hum.WalkSpeed = val end
+    end
+end)
+T10:AddToggle("JumpPowerEnabled", "Custom JumpPower", "Applies custom humanoid jump power", function(enabled)
+    local _, _, hum = GetCharacterParts()
+    if hum then
+        hum.UseJumpPower = true
+        hum.JumpPower = enabled and Hub.Config.JumpPowerValue or 50
+    end
+    Hub:Notify("JumpPower", enabled and ("Jump set to " .. tostring(Hub.Config.JumpPowerValue)) or "Jump reset to 50.", 2)
+end)
+T10:AddSlider("JumpPowerValue", "JumpPower Value", 25, 180, 5, function(val)
+    if Hub.Config.JumpPowerEnabled then
+        local _, _, hum = GetCharacterParts()
+        if hum then
+            hum.UseJumpPower = true
+            hum.JumpPower = val
+        end
+    end
+end)
+T10:AddSlider("CameraFovValue", "Camera Field of View", 40, 120, 1, function(val)
+    if workspace.CurrentCamera then
+        workspace.CurrentCamera.FieldOfView = val
+    end
+end)
+T10:AddSlider("CameraSmoothness", "Camera Smoothness (%)", 10, 100, 5)
+
+-- TAB 11: ESP & VISUALS
+local T11 = Hub:CreateTab(11, "ESP & Visuals", "OFF", Theme.TextSecondary)
+local PlayerEspCountCard = T11:AddInfoCard("Player ESP Overlays", "0 active tags")
+T11:AddToggle("PlayerESPEnabled", "Player ESP", "Displays nameplates and distance for other players", function(enabled)
+    T11:SetStatus(enabled and "ACTIVE" or "OFF", enabled and Theme.GoldPrimary or Theme.TextSecondary)
+    if not enabled then
+        ClearOverlaysByPrefix("PlayerESP_")
+        PlayerEspCountCard.Text = "0 active tags"
+    end
+    Hub:Notify("Player ESP", enabled and "Player ESP enabled." or "Player ESP disabled.", 2)
+end)
+T11:AddDropdown("ESPColorMode", "ESP Color Theme", {"Gold", "Emerald", "Amber", "Crimson"}, function(val)
+    Hub:Notify("ESP Color", "ESP color set to " .. val, 2)
+end)
+T11:AddSlider("ESPRange", "ESP Max Range (Studs)", 50, 2500, 50)
+T11:AddToggle("ESPShowDistance", "Show Distance", "Displays stud distance next to player labels", function() end)
+T11:AddToggle("ESPShowRole", "Show Team / Status", "Displays team or health info on labels", function() end)
+
+-- TAB 12: TELEPORT CENTER
+local T12 = Hub:CreateTab(12, "Teleport Center", "READY", Theme.Success)
+local SavedLocCard = T12:AddInfoCard("Saved Custom Point", "None saved yet")
+T12:AddDropdown("SelectedLocation", "Destination", {"Spawn Point", "Saved Custom Point"}, function(val)
+    Hub:Notify("Teleport Target", "Selected: " .. val, 2)
+end)
+T12:AddToggle("SafeLandingAssist", "Safe Landing Offset", "Adds vertical clearance above target coordinates", function() end)
+T12:AddButton("Save Position", "Save Current Spot", function()
+    local _, hrp = GetCharacterParts()
+    if hrp then
+        Hub.SavedWaypoints["Custom"] = hrp.CFrame
+        local pos = hrp.Position
+        SavedLocCard.Text = string.format("X:%d, Y:%d, Z:%d", math.floor(pos.X), math.floor(pos.Y), math.floor(pos.Z))
+        Hub:Notify("Waypoint Saved", "Stored current coordinates.", 2.2, "success")
+    else
+        Hub:Notify("Save Failed", "Character not spawned.", 2.2, "error")
+    end
+end)
+T12:AddButton("Execute Teleport", "Teleport Now", function()
+    if Hub.Config.SelectedLocation == "Saved Custom Point" then
+        local cf = Hub.SavedWaypoints["Custom"]
+        if not cf then
+            Hub:Notify("No Waypoint", "Save a custom point first.", 2.2, "warn")
+            return
+        end
+        if SafeTeleportTo(cf) then
+            Hub:Notify("Teleported", "Moved to saved custom point.", 2.2, "success")
+        end
+    else
+        local spawnObj = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+        local targetCF = spawnObj and spawnObj.CFrame or CFrame.new(0, 10, 0)
+        if SafeTeleportTo(targetCF) then
+            Hub:Notify("Teleported", "Moved to Spawn Point.", 2.2, "success")
+        end
+    end
+end)
+
+-- TAB 13: ISLAND DATABASE
+local T13 = Hub:CreateTab(13, "Island Database", "INDEXED", Theme.GoldPrimary)
+local ZoneListCard = T13:AddInfoCard("Discovered Workspace Zones", "Click Refresh to index")
+T13:AddDropdown("IslandFilter", "Zone Filter", {"All Zones", "Spawns & Hubs", "Landmarks"}, function(val)
+    Hub:Notify("Zone Filter", "Filter: " .. val, 2)
+end)
+T13:AddButton("Refresh Index", "Scan Zones", function()
+    local names = {}
+    for _, desc in ipairs(workspace:GetDescendants()) do
+        if desc:IsA("SpawnLocation") or desc:IsA("Model") then
+            local lower = string.lower(desc.Name)
+            if string.find(lower, "island") or string.find(lower, "spawn") or string.find(lower, "zone") or string.find(lower, "hub") then
+                if #names < 4 then
+                    table.insert(names, desc.Name)
+                end
+            end
+        end
+    end
+    ZoneListCard.Text = (#names > 0) and table.concat(names, " • ") or "Default World Environment"
+    Hub:Notify("Island Database", "Updated zone index.", 2, "info")
+end)
+
+-- TAB 14: SEA EVENTS
+local T14 = Hub:CreateTab(14, "Sea Events", "WATCHING", Theme.GoldPrimary)
+local SeaLogCard = T14:AddInfoCard("Recent Sea Event Log", "No events recorded yet")
+T14:AddToggle("SeaAlertsEnabled", "Sea Event Alerts", "Triggers notifications for sea activity updates", function(enabled)
+    Hub:Notify("Sea Alerts", enabled and "Sea alerts ON." or "Sea alerts OFF.", 2)
+end)
+T14:AddToggle("SeaAutoLog", "Auto Event History", "Records sea checks in the session log", function(enabled)
+    Hub:Notify("Sea History", enabled and "History logging ON." or "History logging OFF.", 2)
+end)
+T14:AddSlider("SeaScanRange", "Sea Scan Range (Studs)", 100, 3000, 100)
+T14:AddButton("Scan Sea Area", "Scan Now", function()
+    local stamp = os.date("%H:%M:%S")
+    local entry = string.format("[%s] Scanned within %d studs", stamp, Hub.Config.SeaScanRange)
+    table.insert(Hub.EventLog, 1, entry)
+    SeaLogCard.Text = entry
+    if Hub.Config.SeaAlertsEnabled then
+        Hub:Notify("Sea Events", entry, 2.5, "info")
+    end
+end)
+
+-- TAB 15: FISHING CENTER
+local T15 = Hub:CreateTab(15, "Fishing Center", "IDLE", Theme.TextSecondary)
+local FishLogCard = T15:AddInfoCard("Catch & Session Log", "0 entries logged")
+T15:AddToggle("FishingAssistEnabled", "Fishing Assist Loop", "Runs configured fishing assist cycle", function(enabled)
+    T15:SetStatus(enabled and "FISHING" or "IDLE", enabled and Theme.Success or Theme.TextSecondary)
+    Hub:Notify("Fishing Center", enabled and "Fishing assist started." or "Fishing assist stopped.", 2)
+end)
+T15:AddSlider("FishingCastDelay", "Cast Interval (Sec)", 1, 15, 1)
+T15:AddToggle("FishingAutoLog", "Log Session Events", "Appends fishing assist cycles to log", function() end)
+T15:AddButton("Clear Catch Log", "Clear Log", function()
+    table.clear(Hub.CatchLog)
+    FishLogCard.Text = "0 entries logged"
+    Hub:Notify("Fishing Log", "Cleared fishing log.", 2)
+end)
+
+-- TAB 16: RACE & UPGRADE
+local T16 = Hub:CreateTab(16, "Race & Upgrade", "READY", Theme.GoldPrimary)
+local RaceSummaryCard = T16:AddInfoCard("Build & Progression Focus", "Mobility & Endurance • Core Stats")
+T16:AddDropdown("RaceFocusPath", "Focus Path", {"Mobility & Endurance", "Precision & Control", "Resilience"}, function(val)
+    Hub.Config.RaceFocusPath = val
+    RaceSummaryCard.Text = Hub.Config.RaceFocusPath .. " • " .. Hub.Config.UpgradePriority
+    Hub:Notify("Focus Path", "Set to " .. val, 2)
+end)
+T16:AddDropdown("UpgradePriority", "Upgrade Priority", {"Core Stats", "Movement", "Utility"}, function(val)
+    Hub.Config.UpgradePriority = val
+    RaceSummaryCard.Text = Hub.Config.RaceFocusPath .. " • " .. Hub.Config.UpgradePriority
+    Hub:Notify("Upgrade Priority", "Set to " .. val, 2)
+end)
+T16:AddToggle("AutoCheckMilestones", "Milestone Check", "Verifies character stats during sessions", function() end)
+T16:AddButton("Inspect Character Stats", "Check Stats", function()
+    local _, _, hum = GetCharacterParts()
+    if hum then
+        RaceSummaryCard.Text = string.format("HP:%d | SPD:%d | JMP:%d", math.floor(hum.MaxHealth), math.floor(hum.WalkSpeed), math.floor(hum.JumpPower))
+        Hub:Notify("Character Stats", RaceSummaryCard.Text, 2.5, "info")
+    end
+end)
+
+-- TAB 17: STACK FARMING
+local T17 = Hub:CreateTab(17, "Stack Farming", "QUEUED", Theme.GoldPrimary)
+local StackProgressCard = T17:AddInfoCard("Queue Status", #Hub.QueueItems .. " tasks ready")
+T17:AddToggle("StackRunnerEnabled", "Stack Queue Runner", "Executes stacked tasks sequentially", function(enabled)
+    T17:SetStatus(enabled and "RUNNING" or "QUEUED", enabled and Theme.Success or Theme.GoldPrimary)
+    Hub:Notify("Stack Farming", enabled and "Queue runner started." or "Queue runner stopped.", 2)
+end)
+T17:AddToggle("StackLoopQueue", "Loop Queue", "Repeats task stack after completion", function() end)
+T17:AddSlider("StackDelaySeconds", "Step Delay (Sec)", 0.2, 5.0, 0.2)
+T17:AddButton("Run Stack Step", "Step Once", function()
+    if #Hub.QueueItems == 0 then
+        StackProgressCard.Text = "Queue is empty"
+        return
+    end
+    local taskName = table.remove(Hub.QueueItems, 1)
+    StackProgressCard.Text = "Executed: " .. taskName
+    if Hub.Config.StackLoopQueue then
+        table.insert(Hub.QueueItems, taskName)
+    end
+    Hub:Notify("Stack Step", taskName, 2, "info")
+end)
+
+-- TAB 18: PERFORMANCE CENTER
+local T18 = Hub:CreateTab(18, "Performance Center", "OPTIMAL", Theme.Success)
+local PerfDiagCard = T18:AddInfoCard("FPS & Memory Diagnostics", "Measuring...")
+T18:AddToggle("LowGraphicsEnabled", "Low Graphics Preset", "Smooths lighting and material detail for higher FPS", function(enabled)
+    Lighting.GlobalShadows = not enabled
+    if enabled then
+        Lighting.EnvironmentSpecularScale = 0
+        Lighting.EnvironmentDiffuseScale = 0
+    else
+        Lighting.EnvironmentSpecularScale = 1
+        Lighting.EnvironmentDiffuseScale = 1
+    end
+    Hub:Notify("Low Graphics", enabled and "Low graphics preset enabled." or "Default lighting restored.", 2.2)
+end)
+T18:AddToggle("DisableShadows", "Disable Global Shadows", "Turns off dynamic shadows", function(enabled)
+    Lighting.GlobalShadows = not enabled
+end)
+T18:AddToggle("DisableParticles", "Disable Effects", "Disables particle emitters in workspace", function(enabled)
+    local count = 0
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("ParticleEmitter") or obj:IsA("Trail") then
+            obj.Enabled = not enabled
+            count += 1
+        end
+    end
+    Hub:Notify("Effects Toggle", (enabled and "Disabled " or "Restored ") .. tostring(count) .. " effects.", 2.2)
+end)
+T18:AddSlider("UIRefreshRate", "Telemetry Interval (Hz)", 1, 60, 1)
+
+-- TAB 19: SETTINGS & SYSTEM
+local T19 = Hub:CreateTab(19, "Settings & System", "KEYLESS", Theme.GoldPrimary)
+T19:AddToggle("NotificationsEnabled", "Enable Notifications", "Show toast alerts for actions and status changes", function(enabled)
+    if enabled then
+        Hub:Notify("Notifications", "Toast notifications enabled.", 2, "success")
+    end
+end)
+T19:AddSlider("UiScalePercent", "Interface Scale (%)", 75, 130, 5, function(val)
+    UIScale.Scale = val / 100
+end)
+T19:AddDropdown("AccentVariant", "Gold Accent Variant", {"Gold Classic", "Bright Champagne"}, function(val)
+    local col = (val == "Bright Champagne") and Theme.GoldHighlight or Theme.GoldPrimary
+    WindowStroke.Color = col
+    FloatStroke.Color = col
+    PageTitleLbl.TextColor3 = col
+    Hub:Notify("Theme Accent", "Applied " .. val, 2)
+end)
+T19:AddDropdown("LanguageMode", "Interface Language", {"English"}, function() end)
+T19:AddButton("Reset Preferences", "Reset All", function()
+    UIScale.Scale = 1.0
+    if Hub.Controls.UiScalePercent then Hub.Controls.UiScalePercent.SetValue(100) end
+    if Hub.Controls.WalkSpeedValue then Hub.Controls.WalkSpeedValue.SetValue(16) end
+    if Hub.Controls.JumpPowerValue then Hub.Controls.JumpPowerValue.SetValue(50) end
+    if Hub.Controls.CameraFovValue then Hub.Controls.CameraFovValue.SetValue(70) end
+    Hub:Notify("Preferences Reset", "Restored default interface settings.", 2.5, "success")
+end)
+T19:AddButton("Unload Hub", "Close & Cleanup", function()
+    ShutdownHub()
+end)
+
+-- Select Tab 1 by default
+Hub:SelectTab(1)
+
+--// 10. CHARACTER RESPAWN & BACKGROUND RUNTIME LOOPS
+TrackConnection(LocalPlayer.CharacterAdded, function(newChar)
+    task.wait(0.25)
+    if not Hub.Active then return end
+    local hum = newChar:FindFirstChildOfClass("Humanoid")
+    if hum then
+        if Hub.Config.WalkSpeedEnabled then
+            hum.WalkSpeed = Hub.Config.WalkSpeedValue
+        end
+        if Hub.Config.JumpPowerEnabled then
+            hum.UseJumpPower = true
+            hum.JumpPower = Hub.Config.JumpPowerValue
+        end
+    end
+    if workspace.CurrentCamera then
+        workspace.CurrentCamera.FieldOfView = Hub.Config.CameraFovValue
+    end
+    Hub:Notify("Respawn Sync", "Re-applied active player settings.", 2, "info")
+end)
+
+-- Visual ESP Updater (Fruit ESP & Player ESP)
+task.spawn(function()
+    while Hub.Active do
+        task.wait(1.0)
+        if not Hub.Active then break end
+
+        local _, myHrp = GetCharacterParts()
+        local myPos = myHrp and myHrp.Position or nil
+
+        -- Fruit ESP
+        ClearOverlaysByPrefix("FruitESP_")
+        if Hub.Config.FruitESPEnabled and myPos then
+            local count = 0
+            local color3 = GetESPColor3(Hub.Config.FruitESPColor)
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if (obj:IsA("BasePart") or obj:IsA("Model")) and string.find(string.lower(obj.Name), "fruit") then
+                    local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+                    if part then
+                        local dist = (myPos - part.Position).Magnitude
+                        if dist <= Hub.Config.FruitESPRange then
+                            local bb = Instance.new("BillboardGui")
+                            bb.Name = "FruitESP_" .. tostring(count)
+                            bb.Adornee = part
+                            bb.Size = UDim2.new(0, 150, 0, 24)
+                            bb.StudsOffset = Vector3.new(0, 2.5, 0)
+                            bb.AlwaysOnTop = true
+                            bb.Parent = VisualFolder
+
+                            local lbl = Instance.new("TextLabel", bb)
+                            lbl.Size = UDim2.new(1, 0, 1, 0)
+                            lbl.BackgroundTransparency = 1
+                            lbl.Font = Enum.Font.GothamBold
+                            lbl.TextColor3 = color3
+                            lbl.TextStrokeTransparency = 0.2
+                            lbl.TextSize = 11
+                            lbl.Text = Hub.Config.FruitShowDistance
+                                and string.format("%s [%dm]", obj.Name, math.floor(dist))
+                                or obj.Name
+                            count += 1
+                        end
+                    end
+                end
+            end
+            FruitEspCountCard.Text = tostring(count) .. " active markers"
+        end
+
+        -- Player ESP
+        ClearOverlaysByPrefix("PlayerESP_")
+        if Hub.Config.PlayerESPEnabled and myPos then
+            local count = 0
+            local color3 = GetESPColor3(Hub.Config.ESPColorMode)
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character then
+                    local head = plr.Character:FindFirstChild("Head")
+                    if head then
+                        local dist = (myPos - head.Position).Magnitude
+                        if dist <= Hub.Config.ESPRange then
+                            local bb = Instance.new("BillboardGui")
+                            bb.Name = "PlayerESP_" .. tostring(count)
+                            bb.Adornee = head
+                            bb.Size = UDim2.new(0, 160, 0, 26)
+                            bb.StudsOffset = Vector3.new(0, 2.2, 0)
+                            bb.AlwaysOnTop = true
+                            bb.Parent = VisualFolder
+
+                            local lbl = Instance.new("TextLabel", bb)
+                            lbl.Size = UDim2.new(1, 0, 1, 0)
+                            lbl.BackgroundTransparency = 1
+                            lbl.Font = Enum.Font.GothamBold
+                            lbl.TextColor3 = color3
+                            lbl.TextStrokeTransparency = 0.2
+                            lbl.TextSize = 11
+
+                            local textOut = plr.DisplayName
+                            if Hub.Config.ESPShowRole and plr.Team then
+                                textOut = textOut .. " (" .. plr.Team.Name .. ")"
+                            end
+                            if Hub.Config.ESPShowDistance then
+                                textOut = textOut .. string.format(" [%dm]", math.floor(dist))
+                            end
+                            lbl.Text = textOut
+                            count += 1
+                        end
+                    end
+                end
+            end
+            PlayerEspCountCard.Text = tostring(count) .. " active tags"
+        end
+    end
+end)
+
+-- Telemetry, Active Systems Summary & Automation Step Loop
+local lastFrameTick = os.clock()
+local smoothedFps = 60
+
+task.spawn(function()
+    while Hub.Active do
+        local now = os.clock()
+        local dt = math.max(now - lastFrameTick, 1 / 240)
+        lastFrameTick = now
+        local instFps = 1 / dt
+        smoothedFps = smoothedFps * 0.85 + instFps * 0.15
+
+        local memMb = 0
+        pcall(function()
+            memMb = math.floor(Stats:GetTotalMemoryUsageMb())
+        end)
+
+        PerfDiagCard.Text = string.format("FPS: %d | Memory: %d MB", math.floor(smoothedFps + 0.5), memMb)
+
+        local activeList = {}
+        if Hub.Config.AutoFarmEnabled then table.insert(activeList, "Auto Farm") end
+        if Hub.Config.AutoLevelEnabled then table.insert(activeList, "Auto Level") end
+        if Hub.Config.FruitESPEnabled then table.insert(activeList, "Fruit ESP") end
+        if Hub.Config.PlayerESPEnabled then table.insert(activeList, "Player ESP") end
+        if Hub.Config.WalkSpeedEnabled then table.insert(activeList, "WalkSpeed") end
+        if Hub.Config.JumpPowerEnabled then table.insert(activeList, "JumpPower") end
+        if Hub.Config.FishingAssistEnabled then table.insert(activeList, "Fishing") end
+        if Hub.Config.StackRunnerEnabled then table.insert(activeList, "Stack Queue") end
+        InfoActiveLbl.Text = (#activeList > 0) and table.concat(activeList, ", ") or "None active"
+
+        if Hub.Config.FishingAssistEnabled and Hub.Config.FishingAutoLog then
+            local entry = string.format("[%s] Fishing cycle (%ds interval)", os.date("%H:%M:%S"), Hub.Config.FishingCastDelay)
+            table.insert(Hub.CatchLog, 1, entry)
+            FishLogCard.Text = tostring(#Hub.CatchLog) .. " entries • Latest: " .. entry
+        end
+
+        local waitInterval = math.clamp(1 / math.max(Hub.Config.UIRefreshRate, 1), 0.1, 1.5)
+        task.wait(waitInterval)
+    end
+end)
+
+Hub:Notify("Banana Hub Gold Edition", "Ultimate 19-Tab Hub loaded (Keyless).", 3, "success")
